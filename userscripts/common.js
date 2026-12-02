@@ -159,6 +159,10 @@ const Scrawl = (() => {
         color: inherit; opacity: .85; transition: background-color .15s, color .15s, opacity .15s; }
       .scrawl-btn:hover { opacity: 1; }
       .scrawl-btn.scrawl-big { font-size: 14px; padding: 6px 14px; }
+      /* Compact (track-row) buttons fit inside a normal text line so rows keep their height. */
+      .scrawl-btn.scrawl-compact { font-size: 11px; line-height: 14px; padding: 0 5px; min-width: 22px;
+        vertical-align: middle; }
+      td.scrawl-col { width: 1px; white-space: nowrap; padding: 5px 0 0 6px; vertical-align: top; }
       .scrawl-block { margin: 12px 0 18px; }
 
       /* ownership */
@@ -275,7 +279,7 @@ const Scrawl = (() => {
     addStyles();
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = 'scrawl-btn' + (big ? ' scrawl-big' : '');
+    btn.className = 'scrawl-btn' + (big ? ' scrawl-big' : '') + (compact ? ' scrawl-compact' : '');
     btn._scrawl = {
       label, compact, lookup, group, parents: [], job: 'idle',
       own: lookup || group ? 'checking' : 'missing',
