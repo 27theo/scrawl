@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         scrawl: Bandcamp
 // @namespace    scrawl
-// @version      0.2.1
+// @version      0.2.2
 // @description  Adds scrawl download buttons to Bandcamp album and track pages
 // @match        https://*.bandcamp.com/album/*
 // @match        https://*.bandcamp.com/track/*
@@ -124,12 +124,15 @@
       });
       btn.dataset.scrawl = 'row';
 
-      // Own cell: Bandcamp's download-col holds a hidden-until-hover "buy track" block that would
-      // push the button onto a second line and make every row taller.
-      const cell = document.createElement('td');
-      cell.className = 'scrawl-col';
+      // Bandcamp's download column is wider than its right-aligned, hover-only "buy track" link,
+      // so the button fits beside it on the same line without widening the table or the rows.
+      let cell = row.querySelector('td.download-col');
+      if (!cell) {
+        cell = document.createElement('td');
+        row.append(cell);
+      }
+      cell.classList.add('scrawl-dl');
       cell.append(btn);
-      row.append(cell);
     });
   }
 

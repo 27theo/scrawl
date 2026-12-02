@@ -160,9 +160,12 @@ const Scrawl = (() => {
       .scrawl-btn:hover { opacity: 1; }
       .scrawl-btn.scrawl-big { font-size: 14px; padding: 6px 14px; }
       /* Compact (track-row) buttons fit inside a normal text line so rows keep their height. */
-      .scrawl-btn.scrawl-compact { font-size: 11px; line-height: 14px; padding: 0 5px; min-width: 22px;
+      .scrawl-btn.scrawl-compact { font-size: 11px; line-height: 13px; padding: 0 5px; min-width: 22px;
         vertical-align: middle; }
-      td.scrawl-col { width: 1px; white-space: nowrap; padding: 5px 0 0 6px; vertical-align: top; }
+      /* Bandcamp track rows: button shares the download cell with the hover-only "buy track" link. */
+      td.scrawl-dl { white-space: nowrap; text-align: right; line-height: 0; }
+      td.scrawl-dl .dl_link { display: inline-block; width: auto; vertical-align: top; line-height: 15px; }
+      td.scrawl-dl .scrawl-btn { margin-left: 6px; vertical-align: top; }
       .scrawl-block { margin: 12px 0 18px; }
 
       /* ownership */
