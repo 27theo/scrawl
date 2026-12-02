@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import subprocess
 import sys
 import threading
@@ -69,7 +70,7 @@ def clean_hints(raw) -> dict:
     if not isinstance(raw, dict):
         return {}
     out = {}
-    for key in ("title", "artist", "album", "albumArtist", "trackNumber", "artUrl", "duration"):
+    for key in ("title", "artist", "album", "albumArtist", "trackNumber", "year", "artUrl", "duration"):
         value = raw.get(key)
         if isinstance(value, (str, int, float)) and not isinstance(value, bool) and str(value).strip():
             out[key] = str(value).strip()[:500]
@@ -123,7 +124,7 @@ def run(request: dict, settings: Settings, library: Library | None = None) -> tu
         "--write-thumbnail",
         "--print", "after_move:%(filepath)s\t%(webpage_url)s",
         "--paths", str(out_dir),
-        "--output", settings.template,
+        "--output", _output_template(site, kind, hints, settings.template),
     ]
     if settings.archive and not force:
         settings.archive.parent.mkdir(parents=True, exist_ok=True)
@@ -182,6 +183,16 @@ def run(request: dict, settings: Settings, library: Library | None = None) -> tu
     if proc.returncode != 0 or errors:
         message += f"; some problems: {errors[-1] if errors else 'exit code ' + str(proc.returncode)}"
     return files, message
+
+
+def _output_template(site, kind: str, hints: dict, default: str) -> str:
+    """Sites whose hints override yt-dlp's tags (e.g. YouTube videos found on Discogs) also take
+    the file name from them, since the video title is often 'Uploader - Something [CAT001]'."""
+    if not site.hints_override or kind != "track" or not hints.get("title"):
+        return default
+    name = " - ".join(v for v in (hints.get("artist"), hints["title"]) if v)
+    name = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", name)[:180].strip(" .") or "Untitled"
+    return name.replace("%", "%%") + ".%(ext)s"
 
 
 def _album_tracks_to_fetch(base: list[str], target: str, hints: dict, library: Library,

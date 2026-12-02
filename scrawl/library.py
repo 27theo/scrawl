@@ -12,7 +12,7 @@ import sqlite3
 import threading
 import time
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 from pathlib import Path
 
 import mutagen
@@ -106,6 +106,11 @@ class Library:
     def __init__(self, db_path: Path, config: ConfigStore):
         self._config = config
         self._db = sqlite3.connect(db_path, check_same_thread=False, isolation_level=None)
+        columns = [r[1] for r in self._db.execute("PRAGMA table_info(files)")]
+        if columns and columns != [f.name for f in fields(Entry)]:
+            # Written by another version of scrawl: start again so every file's tags are re-read.
+            log.info("Library index format changed; rebuilding it")
+            self._db.execute("DROP TABLE files")
         self._db.executescript(SCHEMA)
         self._lock = threading.RLock()
         self._entries: dict[str, Entry] = {}

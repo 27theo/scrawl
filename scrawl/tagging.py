@@ -23,6 +23,7 @@ FRAMES = {
     "album": TALB,
     "albumArtist": TPE2,
     "trackNumber": TRCK,
+    "year": TDRC,
 }
 
 
