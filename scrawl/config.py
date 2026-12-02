@@ -12,10 +12,16 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+DEFAULT_AUDIO_EXTS = ["mp3", "flac", "m4a", "mp4", "aac", "alac", "ogg", "oga", "opus", "wav", "aif", "aiff",
+                      "wma", "ape", "wv", "dsf", "mpc"]
 
 
 def data_dir() -> Path:
     """Machine-local state: database, logs, token. Never inside the repo."""
+    if os.environ.get("SCRAWL_DATA_DIR"):  # for running a second, throwaway instance
+        base_path = Path(os.environ["SCRAWL_DATA_DIR"])
+        base_path.mkdir(parents=True, exist_ok=True)
+        return base_path
     if sys.platform == "win32":
         base = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData" / "Local"))
     else:
@@ -62,6 +68,9 @@ class Settings:
     ffmpeg_location: str | None
     auto_update_hours: float
     update_packages: list[str]
+    library_roots: list[Path]
+    library_extensions: set[str]
+    rescan_minutes: float
     sites: dict[str, Site]
 
     def site_for(self, url: str, requested: str | None) -> Site | None:
@@ -106,11 +115,13 @@ def _parse(config_path: Path, sites_path: Path) -> Settings:
     # pythonw.exe has no console; use python.exe alongside it for child processes.
     command = [_console_python(c) for c in command]
 
+    lib = cfg.get("library", {})
+    root = _expand(dl.get("root", "~/Music/_Collection"))
     archive = dl.get("archive")
     return Settings(
         host=server.get("host", "127.0.0.1"),
         port=int(server.get("port", 8765)),
-        root=_expand(dl.get("root", "~/Music/_Collection")),
+        root=root,
         subdir=dl.get("subdir", "%Y-%m"),
         template=dl.get("template", "%(artist)s - %(title)s.%(ext)s"),
         archive=_expand(archive) if archive else None,
@@ -122,6 +133,9 @@ def _parse(config_path: Path, sites_path: Path) -> Settings:
         ffmpeg_location=yt.get("ffmpeg_location") or None,
         auto_update_hours=float(yt.get("auto_update_hours", 24)),
         update_packages=list(yt.get("update_packages", ["yt-dlp[default,curl-cffi]"])),
+        library_roots=[_expand(r) for r in lib.get("roots", [])] or [root],
+        library_extensions={"." + e.lower().lstrip(".") for e in lib.get("extensions", DEFAULT_AUDIO_EXTS)},
+        rescan_minutes=float(lib.get("rescan_minutes", 5)),
         sites=sites,
     )
 

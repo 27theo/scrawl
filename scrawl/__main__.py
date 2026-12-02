@@ -19,6 +19,7 @@ from pathlib import Path
 from . import __version__, downloader, updater
 from .config import REPO_ROOT, ConfigStore, data_dir, load_token
 from .jobs import JobStore
+from .library import Library
 from .server import make_server
 
 log = logging.getLogger("scrawl")
@@ -37,7 +38,8 @@ def setup_logging(verbose: bool) -> None:
         log.addHandler(console)
 
 
-def worker(store: JobStore, config: ConfigStore, gate: downloader.Gate, stop: threading.Event) -> None:
+def worker(store: JobStore, config: ConfigStore, library: Library, gate: downloader.Gate,
+           stop: threading.Event) -> None:
     while not stop.is_set():
         job = store.take(timeout=5)
         if job is None:
@@ -45,7 +47,7 @@ def worker(store: JobStore, config: ConfigStore, gate: downloader.Gate, stop: th
         log.info("Starting %s: %s", job["id"], job["request"].get("url"))
         try:
             with gate:
-                files, message = downloader.run(job["request"], config.get())
+                files, message = downloader.run(job["request"], config.get(), library)
             store.update(job["id"], state="done", message=message, files=files)
             log.info("Finished %s: %s", job["id"], message)
         except downloader.JobError as e:
@@ -60,6 +62,7 @@ def serve(config: ConfigStore) -> int:
     settings = config.get()
     token = load_token()
     store = JobStore(data_dir() / "scrawl.db")
+    library = Library(data_dir() / "library.db", config)
     gate = downloader.Gate()
     stop = threading.Event()
 
@@ -68,13 +71,14 @@ def serve(config: ConfigStore) -> int:
                   "or set ytdlp.ffmpeg_location in config.toml")
 
     try:
-        httpd = make_server(settings.host, settings.port, store, token)
+        httpd = make_server(settings.host, settings.port, store, library, token)
     except OSError as e:
         log.error("Cannot listen on %s:%s (%s). Is scrawl already running?", settings.host, settings.port, e)
         return 1
 
+    library.start(stop)
     for i in range(settings.workers):
-        threading.Thread(target=worker, args=(store, config, gate, stop), name=f"worker-{i + 1}",
+        threading.Thread(target=worker, args=(store, config, library, gate, stop), name=f"worker-{i + 1}",
                          daemon=True).start()
     updater.start(config, gate, stop)
 

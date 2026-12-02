@@ -15,6 +15,13 @@ template = "%(artist,uploader|Unknown Artist)s - %(track,title)s.%(ext)s"
 archive = "~/Music/_Collection/.scrawl-archive.txt"
 workers = 1
 
+[library]
+# Folders searched to decide whether you already have a track. Defaults to downloads.root.
+# roots = ["~/Music/_Collection"]
+# Background rescan interval. "Rescan collection now" in the Tampermonkey menu forces one.
+rescan_minutes = 5
+# extensions = ["mp3", "flac", "m4a", "ogg", "opus", "wav", "aiff", "wma"]
+
 [art]
 size = 700      # square, pixels
 quality = 90    # JPEG quality

@@ -7,10 +7,12 @@ import logging
 import re
 import urllib.request
 
-from mutagen.id3 import APIC, ID3, TALB, TDRC, TIT2, TPE1, TPE2, TRCK, ID3NoHeaderError
+from mutagen.id3 import APIC, ID3, TALB, TDRC, TIT2, TPE1, TPE2, TRCK, TXXX, ID3NoHeaderError
 from PIL import Image, ImageOps
 
 log = logging.getLogger("scrawl")
+
+URL_TAG = "scrawl_url"  # also read by library.py
 
 MAX_ART_BYTES = 25 * 1024 * 1024
 
@@ -57,7 +59,7 @@ def square_jpeg(data: bytes, size: int, quality: int) -> bytes:
         return out.getvalue()
 
 
-def apply(path: str, hints: dict, override: bool, art_jpeg: bytes | None) -> None:
+def apply(path: str, hints: dict, override: bool, art_jpeg: bytes | None, source_url: str | None = None) -> None:
     try:
         tags = ID3(path)
     except ID3NoHeaderError:
@@ -75,6 +77,11 @@ def apply(path: str, hints: dict, override: bool, art_jpeg: bytes | None) -> Non
     date = str(tags.get("TDRC", "")).strip()
     if re.fullmatch(r"\d{8}", date):
         tags.setall("TDRC", [TDRC(encoding=3, text=f"{date[:4]}-{date[4:6]}-{date[6:]}")])
+
+    if source_url:
+        # Lets the library recognise this file by the page it came from, whatever its tags say later.
+        tags.delall("TXXX:" + URL_TAG)
+        tags.add(TXXX(encoding=3, desc=URL_TAG, text=source_url))
 
     if art_jpeg:
         tags.delall("APIC")

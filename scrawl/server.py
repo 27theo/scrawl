@@ -12,15 +12,17 @@ from pathlib import Path
 from . import __version__
 from .config import REPO_ROOT
 from .jobs import JobStore
+from .library import Library
 
 log = logging.getLogger("scrawl")
 
-MAX_BODY = 64 * 1024
+MAX_BODY = 256 * 1024
+MAX_LOOKUPS = 500
 JOB_PATH = re.compile(r"^/jobs/([0-9a-f]{1,32})$")
 LIB_DIR = REPO_ROOT / "userscripts"
 
 
-def make_server(host: str, port: int, store: JobStore, token: str) -> ThreadingHTTPServer:
+def make_server(host: str, port: int, store: JobStore, library: Library, token: str) -> ThreadingHTTPServer:
     class Handler(BaseHTTPRequestHandler):
         server_version = f"scrawl/{__version__}"
 
@@ -40,6 +42,8 @@ def make_server(host: str, port: int, store: JobStore, token: str) -> ThreadingH
                 return
             if path == "/jobs":
                 return self._send(200, {"jobs": store.recent()})
+            if path == "/library":
+                return self._send(200, library.status())
             m = JOB_PATH.match(path)
             if m:
                 job = store.get(m.group(1))
@@ -47,26 +51,54 @@ def make_server(host: str, port: int, store: JobStore, token: str) -> ThreadingH
             self._send(404, {"error": "not found"})
 
         def do_POST(self):
-            if self.path.split("?", 1)[0] != "/jobs":
+            path = self.path.split("?", 1)[0]
+            if path not in ("/jobs", "/lookup", "/library/rescan"):
                 return self._send(404, {"error": "not found"})
             if not self._authorised():
                 return
+            body = self._read_json()
+            if body is None:
+                return
+
+            if path == "/lookup":
+                items = body.get("items") if isinstance(body, dict) else None
+                if not isinstance(items, list) or len(items) > MAX_LOOKUPS:
+                    return self._send(400, {"error": f"items must be a list of at most {MAX_LOOKUPS}"})
+                results = {}
+                for item in items:
+                    if isinstance(item, dict) and isinstance(item.get("key"), str):
+                        hints = item.get("hints") if isinstance(item.get("hints"), dict) else {}
+                        url = item.get("url") if isinstance(item.get("url"), str) else None
+                        results[item["key"]] = library.lookup(url, hints)
+                return self._send(200, {"ready": library.ready, "results": results})
+
+            if path == "/library/rescan":
+                wait = body.get("wait", 0) if isinstance(body, dict) else 0
+                wait = min(float(wait), 120) if isinstance(wait, (int, float)) else 0
+                done = library.request_rescan(wait=wait)
+                return self._send(200, {"done": done} | library.status())
+
+            error = validate(body)
+            if error:
+                return self._send(400, {"error": error})
+            job_id = store.add(body)
+            log.info("Queued %s: %s (%s%s)", job_id, body["url"], body.get("kind", "track"),
+                     ", forced" if body.get("force") else "")
+            self._send(202, {"id": job_id})
+
+        def _read_json(self):
             try:
                 length = int(self.headers.get("Content-Length", "0"))
             except ValueError:
                 length = -1
             if length <= 0 or length > MAX_BODY:
-                return self._send(400, {"error": "bad body length"})
+                self._send(400, {"error": "bad body length"})
+                return None
             try:
-                body = json.loads(self.rfile.read(length))
+                return json.loads(self.rfile.read(length))
             except json.JSONDecodeError:
-                return self._send(400, {"error": "invalid JSON"})
-            error = validate(body)
-            if error:
-                return self._send(400, {"error": error})
-            job_id = store.add(body)
-            log.info("Queued %s: %s (%s)", job_id, body["url"], body.get("kind", "track"))
-            self._send(202, {"id": job_id})
+                self._send(400, {"error": "invalid JSON"})
+                return None
 
         def _authorised(self) -> bool:
             supplied = self.headers.get("X-Scrawl-Token", "")
@@ -115,4 +147,8 @@ def validate(body) -> str | None:
         return "hints must be an object"
     if "site" in body and not isinstance(body["site"], str):
         return "site must be a string"
+    if "force" in body and not isinstance(body["force"], bool):
+        return "force must be true or false"
+    if "tracks" in body and not isinstance(body["tracks"], list):
+        return "tracks must be a list"
     return None

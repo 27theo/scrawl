@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         scrawl: Bandcamp
 // @namespace    scrawl
-// @version      0.1.0
+// @version      0.2.0
 // @description  Adds scrawl download buttons to Bandcamp album and track pages
 // @match        https://*.bandcamp.com/album/*
 // @match        https://*.bandcamp.com/track/*
@@ -57,9 +57,25 @@
     block.className = 'scrawl-block';
     block.dataset.scrawl = 'page';
 
+    const trackHints = () => {
+      const info = tralbum.trackinfo?.[0] || {};
+      return {
+        title: info.title || tralbum.current?.title,
+        artist: info.artist || tralbum.artist,
+        album: albumTitle(tralbum),
+        albumArtist: tralbum.artist,
+        trackNumber: info.track_num ?? undefined,
+        duration: info.duration || undefined,
+        artUrl: artUrl(tralbum),
+      };
+    };
+
     block.append(Scrawl.button({
       big: true,
       label: isAlbum ? '⬇ Download album' : '⬇ Download track',
+      // Album: summarise the track rows. Track page: check this track.
+      group: isAlbum ? () => [...document.querySelectorAll('[data-scrawl="row"]')] : undefined,
+      lookup: isAlbum ? undefined : () => ({ url: Scrawl.absolute(tralbum.url), hints: trackHints() }),
       getRequest: () => {
         const t = readJson('tralbum') || tralbum;
         const url = Scrawl.absolute(t.url) || location.href.split(/[?#]/)[0];
@@ -67,20 +83,14 @@
           return {
             url, kind: 'album', site: SITE,
             hints: { album: t.current?.title, artist: t.artist, albumArtist: t.artist, artUrl: artUrl(t) },
+            // Lets the service skip owned tracks using the same details the row buttons checked.
+            tracks: (t.trackinfo || []).filter((x) => x.title_link).map((x) => ({
+              url: Scrawl.absolute(x.title_link), title: x.title, artist: x.artist || t.artist,
+              duration: x.duration || undefined,
+            })),
           };
         }
-        const info = t.trackinfo?.[0] || {};
-        return {
-          url, kind: 'track', site: SITE,
-          hints: {
-            title: info.title || t.current?.title,
-            artist: info.artist || t.artist,
-            album: albumTitle(t),
-            albumArtist: t.artist,
-            trackNumber: info.track_num ?? undefined,
-            artUrl: artUrl(t),
-          },
-        };
+        return { url, kind: 'track', site: SITE, hints: trackHints() };
       },
     }));
     placeBlock(block);
@@ -95,24 +105,24 @@
       const num = (row.getAttribute('rel') || '').match(/tracknum=(\d+)/)?.[1];
       const info = byNumber.get(num) || {};
 
+      const url = Scrawl.absolute(link.getAttribute('href'));
+      const hints = {
+        title: info.title || row.querySelector('.track-title')?.textContent.trim(),
+        artist: info.artist || tralbum.artist,
+        album: tralbum.current?.title,
+        albumArtist: tralbum.artist,
+        trackNumber: info.track_num ?? num,
+        duration: info.duration || undefined,
+        artUrl: artUrl(tralbum),
+      };
+
       const btn = Scrawl.button({
         label: '⬇',
-        getRequest: () => ({
-          url: Scrawl.absolute(link.getAttribute('href')),
-          kind: 'track',
-          site: SITE,
-          hints: {
-            title: info.title || row.querySelector('.track-title')?.textContent.trim(),
-            artist: info.artist || tralbum.artist,
-            album: tralbum.current?.title,
-            albumArtist: tralbum.artist,
-            trackNumber: info.track_num ?? num,
-            artUrl: artUrl(tralbum),
-          },
-        }),
+        compact: true,
+        lookup: () => ({ url, hints }),
+        getRequest: () => ({ url, kind: 'track', site: SITE, hints }),
       });
       btn.dataset.scrawl = 'row';
-      btn.title = 'Download this track with scrawl';
 
       const cell = row.querySelector('td.download-col') || row.lastElementChild;
       cell.append(btn);
@@ -122,7 +132,8 @@
   Scrawl.observe(() => {
     const tralbum = readJson('tralbum');
     if (!tralbum) return;
-    addPageButton(tralbum);
+    // Rows first, so the album button can summarise them.
     if (tralbum.item_type === 'album') addTrackRowButtons(tralbum);
+    addPageButton(tralbum);
   });
 })();
