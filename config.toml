@@ -1,0 +1,31 @@
+# scrawl service settings. Changes are picked up on the next download; no restart needed
+# (except [server] and downloads.workers, which are read at startup).
+
+[server]
+host = "127.0.0.1"   # keep this on loopback
+port = 8765
+
+[downloads]
+root = "~/Music/_Collection"
+# strftime pattern for the folder under root, evaluated when the download runs.
+subdir = "%Y-%m"
+# yt-dlp output template within that folder. See https://github.com/yt-dlp/yt-dlp#output-template
+template = "%(artist,uploader|Unknown Artist)s - %(track,title)s.%(ext)s"
+# Remembers what has been downloaded so the same track is not fetched twice. Delete a line to allow a re-download.
+archive = "~/Music/_Collection/.scrawl-archive.txt"
+workers = 1
+
+[art]
+size = 700      # square, pixels
+quality = 90    # JPEG quality
+
+[ytdlp]
+# Leave unset to use the yt-dlp installed in scrawl's venv (auto-updated via pip).
+# Set to e.g. ["C:/Tools/yt-dlp.exe"] to use a standalone binary instead (auto-updated via -U).
+# command = ["yt-dlp"]
+# ffmpeg_location = "C:/Tools/ffmpeg/bin"
+auto_update_hours = 24
+# curl-cffi lets yt-dlp impersonate a browser, which Bandcamp (and others) require.
+update_packages = ["yt-dlp[default,curl-cffi]"]
+# Extra arguments for every download (sites.toml can add more per site).
+args = ["--audio-quality", "0", "--no-overwrites"]

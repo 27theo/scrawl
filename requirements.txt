@@ -1,0 +1,3 @@
+mutagen
+Pillow
+yt-dlp[default,curl-cffi]

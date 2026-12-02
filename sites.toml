@@ -1,0 +1,17 @@
+# One table per site. The userscript for a site sends `site = "<table name>"`, which is used
+# when the URL's domain doesn't match (e.g. a Bandcamp artist on a custom domain).
+#
+#   domains         hostnames (subdomains included) this profile applies to
+#   mode            "direct": yt-dlp downloads the page URL itself
+#                   "search": yt-dlp searches YouTube for "<artist> - <title>" from the hints
+#                             (for sites yt-dlp can't download from, e.g. Spotify)
+#   hints_override  true: tags scraped by the userscript replace yt-dlp's
+#                   false: they only fill in tags yt-dlp left empty
+#   args            extra yt-dlp arguments for this site
+
+[bandcamp]
+domains = ["bandcamp.com"]
+mode = "direct"
+hints_override = false
+# Bandcamp serves a bot challenge to yt-dlp's default (Chrome) impersonation; Firefox gets through.
+args = ["--impersonate", "firefox"]
